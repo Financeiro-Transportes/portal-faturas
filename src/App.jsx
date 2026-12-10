@@ -534,11 +534,11 @@ function LoginInicial({onLogin}){
 function PortalEnvio({onNovaFatura,transportadoraFixa,feriados=[]}){
   const getBlank=()=>{const transp=transportadoraFixa||"";const ciclos=getCiclosTransp(transp);return{numeroFatura:"",transportadora:transp,transportadoraOutro:"",marca:"",cnpjEmpresa:"",cnpjEmpresaOutro:"",tipoDocumentoAnjun:"",numeroFaturaDigitos:"",cdOrigem:"",segmentacao:"",mes:"",ano:"",ciclo:ciclos.length===1?ciclos[0]:"",natureza:"",naturezaOutro:"",vencimento:"",valorBruto:"",possuiDesconto:"",valorDesconto:"",motivoDesconto:"",motivoOutro:"",files:[]};};
   const [f,setF]=useState(getBlank);
-  const [done,setDone]=useState(false);const [loading,setLoading]=useState(false);const [protocolo,setProtocolo]=useState("");
+  const enviandoRef=useRef(false);const [done,setDone]=useState(false);const [loading,setLoading]=useState(false);const [protocolo,setProtocolo]=useState("");
   const [formKey,setFormKey]=useState(0);
   const s=k=>v=>setF(p=>({...p,[k]:v}));
   const fmtCur=v=>{const n=v.replace(/\D/g,"");if(!n)return"";return(parseFloat(n)/100).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};
-  const resetForm=()=>{setF(getBlank());setDone(false);setLoading(false);setProtocolo("");setFormKey(k=>k+1);};
+  const resetForm=()=>{enviandoRef.current=false;setF(getBlank());setDone(false);setLoading(false);setProtocolo("");setFormKey(k=>k+1);};
   const nomeTranspAtual=f.transportadora==="Outro"?f.transportadoraOutro:f.transportadora;
   const ciclosDisponiveis=getCiclosTransp(nomeTranspAtual);
   const prevTranspRef=useRef(nomeTranspAtual);
@@ -582,9 +582,21 @@ function PortalEnvio({onNovaFatura,transportadoraFixa,feriados=[]}){
   const analiseVencimento=useMemo(()=>{if(!f.vencimento||f.vencimento.length<10)return null;try{return analisarViabilidadePagamento(f.vencimento,nomeTranspAtual,f.ciclo,feriados);}catch{return null;}},[f.vencimento,nomeTranspAtual,f.ciclo,feriados]);
   const valid=()=>{const nt=f.transportadora==="Outro"?f.transportadoraOutro:f.transportadora;const naturezaOk=f.natureza==="Outro"?!!f.naturezaOutro:!!f.natureza;const cnpjFinal=f.cnpjEmpresa==="Outro"?(f.cnpjEmpresaOutro||""):f.cnpjEmpresa;const cnpjOk=cnpjFinal.replace(/\D/g,"").length===14;const tipoDocAnjunOk=nt!=="Anjun"||!!f.tipoDocumentoAnjun;const base=f.numeroFatura&&nt&&f.marca&&cnpjOk&&tipoDocAnjunOk&&f.cdOrigem&&f.segmentacao&&f.mes&&f.ano&&f.ciclo&&naturezaOk&&f.vencimento&&f.valorBruto&&f.possuiDesconto&&f.files.length>0;const motivoOk=f.motivoDesconto==="Outro"?!!f.motivoOutro:!!f.motivoDesconto;return f.possuiDesconto==="Sim"?!!(base&&f.valorDesconto&&motivoOk):!!base;};
   const totalArquivosMB=f.files.reduce((s,file)=>s+file.size,0)/1048576;
+  const confirmarEnvio=async(transp,numero,venc)=>{
+    for(let i=0;i<4;i++){
+      await new Promise(r=>setTimeout(r,i===0?4000:8000));
+      try{
+        const r=await fetch(APPS_SCRIPT_URL,{method:"POST",body:JSON.stringify({acao:"consultarEnvio",transportadora:transp,numeroFatura:numero,vencimento:venc})});
+        const d=JSON.parse(await r.text());
+        if(d?.sucesso&&d.encontrada)return d.protocolo||true;
+      }catch{}
+    }
+    return null;
+  };
   const submit=async()=>{
     if(!valid())return;
     if(totalArquivosMB>35){alert(`Total de arquivos (${totalArquivosMB.toFixed(1)} MB) excede 35 MB.`);return;}
+    if(enviandoRef.current)return;enviandoRef.current=true;
     setLoading(true);
     try{
       const arquivosBase64=[];
@@ -608,17 +620,28 @@ function PortalEnvio({onNovaFatura,transportadoraFixa,feriados=[]}){
       const srLogDataEsperada=srLogVencInvalido?(srLogCheck.dataEsperadaStr||""):"";
       const cnpjFinal=f.cnpjEmpresa==="Outro"?(f.cnpjEmpresaOutro||""):f.cnpjEmpresa;
       const payload={protocolo:proto,emissor:{numeroFatura:f.numeroFatura,transportadora:nt,marca:f.marca,cnpjEmpresa:cnpjFinal,tipoDocumento:nt==="Anjun"?f.tipoDocumentoAnjun:undefined},origem:{cdOrigem:f.cdOrigem},segmentacao:f.segmentacao,periodo:{mes:f.mes,ano:f.ano,ciclo:f.ciclo},financeiro:{natureza:f.natureza==="Outro"?(f.naturezaOutro||"Outro"):f.natureza,vencimento:f.vencimento,valorBruto:f.valorBruto},descontos:{possuiDesconto:f.possuiDesconto,valorDesconto:f.valorDesconto||null,motivoDesconto:f.motivoDesconto==="Outro"?(f.motivoOutro||"Outro"):(f.motivoDesconto||null)},arquivos:arquivosBase64,avisoVencimento:avisoVenc,vencimentoAbaixoContrato,exibirAvisoContratual:!!(vencimentoAbaixoContrato&&PRAZO_PAGAMENTO[nt]),prazoContratual,dataMinVencimento:dataMinVencStr,srLogVencInvalido,srLogDataEsperada};
-      const respFetch=await fetch(APPS_SCRIPT_URL,{method:"POST",body:JSON.stringify(payload)});
-      const respText=await respFetch.text();
       let respData=null;
-      try{respData=JSON.parse(respText);}catch{}
-      if(!respData||respData.sucesso!==true){
-        throw new Error(respData?.erro||"O servidor não confirmou o registro da fatura. Tente novamente ou avise o time de TI.");
+      try{
+        const ctrl=new AbortController();const to=setTimeout(()=>ctrl.abort(),300000);
+        try{
+          const respFetch=await fetch(APPS_SCRIPT_URL,{method:"POST",body:JSON.stringify(payload),signal:ctrl.signal});
+          const respText=await respFetch.text();
+          try{respData=JSON.parse(respText);}catch{}
+        }finally{clearTimeout(to);}
+      }catch{}
+      if(!respData){
+        // Sem resposta utilizável (rede, timeout, página de erro do Google): a fatura pode ter chegado. Confere antes de acusar erro.
+        const conf=await confirmarEnvio(nt,f.numeroFatura,f.vencimento);
+        if(conf)respData={sucesso:true,protocolo:typeof conf==="string"?conf:undefined};
       }
+      if(!respData||respData.sucesso!==true){
+        throw new Error(respData?.erro||"Não conseguimos confirmar o recebimento da fatura. Ela pode já ter sido registrada: aguarde 2 minutos e confira antes de reenviar. Se reenviar, o sistema não duplica os arquivos.");
+      }
+      const protoFinal=(typeof respData.protocolo==="string"&&respData.protocolo)||proto;setProtocolo(protoFinal);
       const naturezaFinal=f.natureza==="Outro"?(f.naturezaOutro||"Outro"):f.natureza;
-      const nova={id:Date.now(),protocolo:proto,numeroFatura:f.numeroFatura,transportadora:nt,empresa:f.marca,cd:f.cdOrigem,seg:f.segmentacao,natureza:naturezaFinal,vencimento:f.vencimento,valor:parseFloat(f.valorBruto.replace(/\./g,"").replace(",","."))||0,desconto:f.possuiDesconto==="Sim"?(parseFloat(f.valorDesconto.replace(/\./g,"").replace(",","."))||0):0,ciclo:f.ciclo,mes:f.mes,ano:f.ano,status:"pendente",dataPagamento:"",avisoVencimento:avisoVenc,dataEnvio:new Date().toISOString().split("T")[0]};
+      const nova={id:Date.now(),protocolo:protoFinal,numeroFatura:f.numeroFatura,transportadora:nt,empresa:f.marca,cd:f.cdOrigem,seg:f.segmentacao,natureza:naturezaFinal,vencimento:f.vencimento,valor:parseFloat(f.valorBruto.replace(/\./g,"").replace(",","."))||0,desconto:f.possuiDesconto==="Sim"?(parseFloat(f.valorDesconto.replace(/\./g,"").replace(",","."))||0):0,ciclo:f.ciclo,mes:f.mes,ano:f.ano,status:"pendente",dataPagamento:"",avisoVencimento:avisoVenc,dataEnvio:new Date().toISOString().split("T")[0]};
       onNovaFatura(nova);setLoading(false);setDone(true);
-    }catch(err){setLoading(false);alert("Erro ao enviar: "+(err?.message||"Tente novamente."));}
+    }catch(err){enviandoRef.current=false;setLoading(false);alert("Erro ao enviar: "+(err?.message||"Tente novamente."));}
   };
   if(done){
     return<div className="spage"><div className="scard">
