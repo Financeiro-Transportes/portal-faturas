@@ -70,6 +70,7 @@ const CICLOS_TRANSPORTADORA = {
   "ARC":"demanda","PAED":"demanda","Matheus":"demanda","Binho":"demanda",
   "Family":"mensal","FSL":"demanda","Cia Cargas":"quinzena","Dirceu":"quinzena",
   "Rodo Prime":"quinzena","Teste":"mensal","Verdex Transportes":"quinzena",
+  "Loggi":"mensal","Azul":"mensal",
 };
 const OPCOES_CICLO = {
   mensal:["Mensal"],quinzena:["1ª Quinzena","2ª Quinzena"],
@@ -83,10 +84,11 @@ const PRAZO_PAGAMENTO = {
   "Jamef":30,"Favorita":30,"Ativa":30,"Bruno Transportes":15,"ARC":30,"PAED":30,
   "Matheus":30,"Binho":15,"Family":20,"FSL":27,"Cia Cargas":30,"Dirceu":15,
   "Rodo Prime":15,"Teste":30,"Verdex Transportes":15,
+  "Loggi":30,"Azul":30,
 };
 const PRAZO_PADRAO = 30;
 const DATAS_PGTO = [10, 20, 30];
-const transportadoras=["Anjun","Correios","Diálogo","Diaslog","Gollog","J&T","Log Serviços","Logan","Unixlog","SR Log","SP Fly","KR","Jamef","Favorita","Ativa","Bruno Transportes","ARC","PAED","Matheus","Binho","Family","FSL","Cia Cargas","Dirceu","Rodo Prime","Verdex Transportes","Teste","Outro"];
+const transportadoras=["Anjun","Correios","Diálogo","Diaslog","Gollog","J&T","Log Serviços","Logan","Unixlog","SR Log","SP Fly","KR","Jamef","Favorita","Ativa","Bruno Transportes","ARC","PAED","Matheus","Binho","Family","FSL","Cia Cargas","Dirceu","Rodo Prime","Verdex Transportes","Loggi","Azul","Teste","Outro"];
 const empresasGrupo=["Gocase","Ápice","Barbour's","Lescent","Kokeshi","By Sâmia","Rituária","Rituária (Maga)","BeautyHub","Gobeaute","Denavita"];
 const CDs=["CD MG","CD SP","CD ES","CD RJ"];
 const meses=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
